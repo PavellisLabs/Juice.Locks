@@ -82,6 +82,7 @@ namespace Juice.Locks.Tests
                                 var released = locker.ReleaseLock(@lock);
 
                                 _output.WriteLine($"{person} release lock {released}  {DateTimeOffset.Now.ToUnixTimeMilliseconds()}");
+                                @lock.IsReleased.Should().Be(released);
                             }
                             else
                             {
