@@ -22,7 +22,7 @@
     <GrpcVersion>2.57.0</GrpcVersion>
     <ProtobufVersion>3.24.3</ProtobufVersion>
     <MediatRVersion>12.4.*</MediatRVersion>
-    <RedisVersion>2.6.122</RedisVersion>
+    <RedisVersion>2.8.*</RedisVersion>
     <FinbuckleVersion>7.0.*</FinbuckleVersion>
     <SwashbuckleVersion>6.7.*</SwashbuckleVersion>
     <XUnitVersion>2.9.*</XUnitVersion>
