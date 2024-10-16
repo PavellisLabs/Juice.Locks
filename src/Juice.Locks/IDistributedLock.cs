@@ -12,7 +12,7 @@ namespace Juice.Locks
         /// <param name="issuer"></param>
         /// <param name="expiration"></param>
         /// <returns></returns>
-        ILock? AcquireLock(string key, string issuer, TimeSpan expiration);
+        ILock? AcquireLock(string key, string? issuer, TimeSpan expiration);
         /// <summary>
         /// Try acquire a new lock with the specified key, issuer and expiration.
         /// <para>If the key does not exist or is locked by the same issuer, the lock will be returned, otherwise null</para>
@@ -21,7 +21,7 @@ namespace Juice.Locks
         /// <param name="issuer"></param>
         /// <param name="expiration"></param>
         /// <returns></returns>
-        Task<ILock?> AcquireLockAsync(string key, string issuer, TimeSpan expiration);
+        Task<ILock?> AcquireLockAsync(string key, string? issuer, TimeSpan expiration);
         /// <summary>
         /// Release the specified lock
         /// </summary>
@@ -55,7 +55,7 @@ namespace Juice.Locks
         /// <param name="lockedBy"></param>
         /// <returns></returns>
         public static ILock? AcquireLock<T>(this IDistributedLock locker, T value, TimeSpan expiration,
-            Expression<Func<T, object>> keySelector, string lockedBy)
+            Expression<Func<T, object>> keySelector, string? lockedBy = default)
         {
             var key = keySelector.Compile().Invoke(value).ToString() ?? "";
             key = (typeof(T).Name + ":" + key).Trim(':');
@@ -73,7 +73,7 @@ namespace Juice.Locks
         /// <param name="lockedBy"></param>
         /// <returns></returns>
         public static Task<ILock?> AcquireLockAsync<T>(this IDistributedLock locker, T value, TimeSpan expiration,
-            Expression<Func<T, object>> keySelector, string lockedBy)
+            Expression<Func<T, object>> keySelector, string? lockedBy = default)
         {
             var key = keySelector.Compile().Invoke(value).ToString() ?? "";
             key = (typeof(T).Name + ":" + key).Trim(':');

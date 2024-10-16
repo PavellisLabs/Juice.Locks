@@ -1,8 +1,9 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Juice.Locks;
+using Juice.Locks.Redis;
 
-namespace Juice.Locks.Redis
+namespace Microsoft.Extensions.DependencyInjection
 {
-    public static class LocksServiceCollectionExtensions
+    public static class RedisLockServiceCollectionExtensions
     {
         /// <summary>
         /// Add Redis distributed lock service
@@ -12,7 +13,7 @@ namespace Juice.Locks.Redis
         /// <returns></returns>
         public static IServiceCollection AddRedLock(this IServiceCollection services, Action<RedisOptions> configure)
         {
-            services.Configure<RedisOptions>(configure);
+            services.Configure(configure);
             return services.AddSingleton<IDistributedLock, RedLock>();
         }
     }

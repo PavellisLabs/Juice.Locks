@@ -28,7 +28,7 @@ namespace Juice.Locks.Redis
             configuration = options.Value;
         }
 
-        public ILock? AcquireLock(string key, string issuer, TimeSpan expiration)
+        public ILock? AcquireLock(string key, string? issuer, TimeSpan expiration)
         {
             try
             {
@@ -50,7 +50,7 @@ namespace Juice.Locks.Redis
             return default;
         }
 
-        public async Task<ILock?> AcquireLockAsync(string key, string issuer, TimeSpan expiration)
+        public async Task<ILock?> AcquireLockAsync(string key, string? issuer, TimeSpan expiration)
         {
             try
             {

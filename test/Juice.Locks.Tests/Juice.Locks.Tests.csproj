@@ -32,6 +32,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\Juice.Locks.Redis\Juice.Locks.Redis.csproj" />
+        <ProjectReference Include="..\..\src\Juice.Locks.ShareFile\Juice.Locks.ShareFile.csproj" />
     </ItemGroup>
 
     <ItemGroup>

@@ -1,8 +1,9 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Juice.Locks;
+using Juice.Locks.InMemory;
 
-namespace Juice.Locks.InMemory
+namespace Microsoft.Extensions.DependencyInjection
 {
-    public static class LocksServiceCollectionExtensions
+    public static class InMemoryLockServiceCollectionExtensions
     {
         /// <summary>
         /// Add InMemory distributed lock service

@@ -11,7 +11,7 @@ namespace Juice.Locks.InMemory
         {
             _logger = logger;
         }
-        public ILock? AcquireLock(string key, string issuer, TimeSpan expiration)
+        public ILock? AcquireLock(string key, string? issuer, TimeSpan expiration)
         {
             try
             {
@@ -31,7 +31,7 @@ namespace Juice.Locks.InMemory
             }
             return default;
         }
-        public Task<ILock?> AcquireLockAsync(string key, string issuer, TimeSpan expiration)
+        public Task<ILock?> AcquireLockAsync(string key, string? issuer, TimeSpan expiration)
         {
             return Task.FromResult(AcquireLock(key, issuer, expiration));
         }
@@ -61,7 +61,12 @@ namespace Juice.Locks.InMemory
         }
         public Task<bool> ReleaseLockAsync(string key)
         {
-            return Task.FromResult(_locks.TryRemove(key, out var lockItem));
+            if (_locks.TryRemove(key, out var lockItem))
+            {
+                lockItem.Dispose();
+                return Task.FromResult(true);
+            }
+            return Task.FromResult(false);
         }
 
     }
