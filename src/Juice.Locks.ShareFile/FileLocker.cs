@@ -30,7 +30,7 @@ namespace Juice.Locks.ShareFile
             {
                 throw new ArgumentNullException(nameof(_options.Value.Path));
             }
-            return Path.Combine(_options.Value.Path, $"{key}.lock".Replace(':', '_'));
+            return Path.Combine(_options.Value.Path, $"{key}.lock");
         }
 
         public ILock? AcquireLock(string key, string? issuer, TimeSpan expiration)
@@ -48,6 +48,11 @@ namespace Juice.Locks.ShareFile
                 throw new ArgumentNullException(nameof(key));
             }
             var filePath = GetFilePath(key);
+            var dir = Path.GetDirectoryName(filePath);
+            if (dir != null && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
             _logger.LogDebug($"Acquire lock {key} by {issuer} with expiration {expiration}. {filePath}");
 
             try
@@ -107,8 +112,9 @@ namespace Juice.Locks.ShareFile
                 var filePath = GetFilePath(@lock.Key);
 
                 var pipeline = new ResiliencePipelineBuilder()
-                    .AddRetry(new RetryStrategyOptions {
-                        DelayGenerator =async (arg) => { await Task.Yield(); return TimeSpan.FromMilliseconds(Math.Pow(2, arg.AttemptNumber) * 17); },
+                    .AddRetry(new RetryStrategyOptions
+                    {
+                        DelayGenerator = async (arg) => { await Task.Yield(); return TimeSpan.FromMilliseconds(Math.Pow(2, arg.AttemptNumber) * 17); },
                         MaxRetryAttempts = 5,
                         OnRetry = async (arg) => { await Task.Yield(); _logger.LogWarning($"Release lock {@lock.Key} by {@lock.Value} fail... Attempt #{arg.AttemptNumber}"); }
                     }) // Add retry using the default options

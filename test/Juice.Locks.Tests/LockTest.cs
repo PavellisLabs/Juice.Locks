@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Xunit;
 using Xunit.Abstractions;
 using System.Collections.Generic;
+using System.IO;
 
 namespace Juice.Locks.Tests
 {
@@ -93,11 +94,11 @@ namespace Juice.Locks.Tests
                     await Task.Delay(50);
                 }
                 _output.WriteLine(voucher.ToString());
-                lockCounts[x].Should().Be(result.IsCompleted?0:1);
+                lockCounts[x].Should().Be(result.IsCompleted ? 0 : 1);
                 voucher.Applied.Should().BeTrue();
                 voucher.Invalid.Should().BeFalse();
             });
-            
+
         }
 
         [IgnoreOnCITheory(DisplayName = "Should lock async")]
@@ -265,6 +266,48 @@ namespace Juice.Locks.Tests
 
         }
 
+        [IgnoreOnCITheory(DisplayName = "Lock file should")]
+        [InlineData("folder/file.mxf")]
+        [InlineData("C:\\Workspace\\Locks\\folder1\\file.mxf")]
+        public async Task Lock_file_should_Async(string fileName)
+        {
+            var resolver = new DependencyResolver
+            {
+                CurrentDirectory = AppContext.BaseDirectory
+            };
+            var path = "C:\\Workspace\\Locks";
+
+            resolver.ConfigureServices(services =>
+            {
+                var configService = services.BuildServiceProvider().GetRequiredService<IConfigurationService>();
+                var configuration = configService.GetConfiguration();
+
+                services.AddSingleton(provider => _output);
+
+                services.AddLogging(builder =>
+                {
+                    builder.ClearProviders()
+                    .AddTestOutputLogger()
+                    .AddConfiguration(configuration.GetSection("Logging"));
+                });
+
+                services.AddShareFileLock(options => options.Path = path);
+            });
+
+            var locker = resolver.ServiceProvider.GetRequiredService<IDistributedLock>();
+            var lockfile = Path.Combine(path, fileName + ".lock");
+            using (var @lock = await locker.AcquireLockAsync(fileName, "A", TimeSpan.FromSeconds(5)))
+            {
+                @lock.Should().NotBeNull();
+
+                _output.WriteLine($"Lock file: {lockfile}");
+                await Task.Delay(200);
+                File.Exists(lockfile).Should().BeTrue();
+            }
+
+            File.Exists(lockfile).Should().BeFalse();
+
+        }
     }
 
     internal class Voucher
