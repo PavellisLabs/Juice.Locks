@@ -25,6 +25,7 @@
         <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(MicrosoftExtensionsVersion)" />
         <PackageReference Include="Microsoft.Extensions.Logging.Configuration" Version="$(MicrosoftExtensionsVersion)" />
         <PackageReference Include="Microsoft.Extensions.Configuration" Version="$(MicrosoftExtensionsVersion)" />
+        <PackageReference Include="System.Text.Json" Version="$(MicrosoftExtensionsVersion)"/>
         <PackageReference Include="FluentAssertions" Version="6.8.0" />
         <PackageReference Include="Juice" Version="$(JuiceVersion)" />
         <PackageReference Include="Juice.XUnit" Version="$(JuiceVersion)" />

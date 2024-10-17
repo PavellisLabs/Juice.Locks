@@ -21,7 +21,12 @@ namespace Juice.Locks.ShareFile
         private async Task<string> ReadAllTextAsync(FileStream file)
         {
             var buffer = new byte[file.Length];
+#if NET6_0
+            await file.ReadAsync(buffer);
+#endif
+#if NET8_0_OR_GREATER
             await file.ReadExactlyAsync(buffer);
+#endif
             return Encoding.UTF8.GetString(buffer);
         }
         private string GetFilePath(string key)

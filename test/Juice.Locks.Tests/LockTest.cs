@@ -318,8 +318,8 @@ namespace Juice.Locks.Tests
             Id = $"v-{Interlocked.Increment(ref _instance)}";
         }
         public string Id { get; init; }
-        public HashSet<string> Appliers { get; private set; } = [];
-        public List<string> Dishes { get; private set; } = [];
+        public HashSet<string> Appliers { get; private set; } = new();
+        public List<string> Dishes { get; private set; } = new();
         public int Amount { get; private set; }
         public int MaxAmount { get; init; } = 1;
         public bool Applied => Amount > 0;
