@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using Juice.Locks.Internal;
 using Microsoft.Extensions.Logging;
 
 namespace Juice.Locks.InMemory
@@ -6,12 +7,12 @@ namespace Juice.Locks.InMemory
     internal class InMemoryLocker : IDistributedLock
     {
         private readonly ILogger _logger;
-        private readonly ConcurrentDictionary<string, Lock> _locks = new ConcurrentDictionary<string, Lock>();
+        private readonly ConcurrentDictionary<string, JLock> _locks = new();
         public InMemoryLocker(ILogger<InMemoryLocker> logger)
         {
             _logger = logger;
         }
-        public ILock? AcquireLock(string key, string? issuer, TimeSpan expiration)
+        private ILock? AcquireLock(string key, string? issuer, TimeSpan expiration)
         {
             try
             {
@@ -19,8 +20,8 @@ namespace Juice.Locks.InMemory
                 {
                     throw new ArgumentNullException(nameof(key));
                 }
-                var flag = _locks.TryAdd(key, new Lock(this, key, issuer ?? "", DateTimeOffset.Now.Add(expiration)));
-                if (flag || _locks[key].Value == issuer)
+                var flag = _locks.TryAdd(key, new JLock(this, key, issuer, DateTimeOffset.Now.Add(expiration)));
+                if (flag || (!string.IsNullOrWhiteSpace(_locks[key].Issuer) && _locks[key].Issuer==issuer))
                 {
                     return _locks[key];
                 }
@@ -43,7 +44,9 @@ namespace Juice.Locks.InMemory
                 {
                     throw new ArgumentNullException(nameof(@lock));
                 }
-                if (_locks.TryRemove(@lock.Key, out var lockItem))
+                if (_locks.TryGetValue(@lock.Key, out var lockItem)
+                    && (lockItem.Issuer ?? "") == (@lock.Issuer ?? "")
+                    && _locks.TryRemove(@lock.Key, out var _))
                 {
                     @lock.Dispose();
                     return true;
@@ -69,5 +72,8 @@ namespace Juice.Locks.InMemory
             return Task.FromResult(false);
         }
 
+        public Task<ILockInfo?> GetLockInfoAsync(string key)
+            => Task.FromResult(_locks.TryGetValue(key, out var l)
+                ? (ILockInfo?)new LockInfo { Issuer = l.Issuer, ExpireTime = l.ExpireTime } : default);
     }
 }

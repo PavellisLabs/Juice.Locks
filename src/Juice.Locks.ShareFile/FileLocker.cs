@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using Juice.Locks.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
@@ -38,9 +39,6 @@ namespace Juice.Locks.ShareFile
             return Path.Combine(_options.Value.Path, $"{key}.lock");
         }
 
-        public ILock? AcquireLock(string key, string? issuer, TimeSpan expiration)
-            => AcquireLockAsync(key, issuer, expiration).GetAwaiter().GetResult();
-
         public async Task<ILock?> AcquireLockAsync(string key, string? issuer, TimeSpan expiration)
         {
             if (string.IsNullOrEmpty(_options.Value.Path))
@@ -62,7 +60,7 @@ namespace Juice.Locks.ShareFile
 
             try
             {
-                using var file = File.Open(filePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                using var file = File.Open(filePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
 
                 var content = await ReadAllTextAsync(file);
                 if (_logger.IsEnabled(LogLevel.Debug))
@@ -71,8 +69,8 @@ namespace Juice.Locks.ShareFile
                 }
 
                 var lockInfo = !string.IsNullOrEmpty(content) ?
-                    JsonConvert.DeserializeObject<LockInfo>(content) : default;
-                if (lockInfo != null && lockInfo.Issuer != issuer
+                    JsonConvert.DeserializeObject<LockRecord>(content) : default;
+                if (lockInfo != null && (string.IsNullOrWhiteSpace(lockInfo.Issuer) || lockInfo.Issuer != issuer)
                     && lockInfo.ExpireTime > DateTimeOffset.Now)
                 {
                     _logger.LogDebug($"Locked by another. {key} {issuer}");
@@ -85,7 +83,7 @@ namespace Juice.Locks.ShareFile
                         var reason = lockInfo == null ? "new" : "expired";
                         _logger.LogDebug($"Write lock info... {key} by {issuer}. Reason: {reason}");
                     }
-                    lockInfo = new LockInfo
+                    lockInfo = new LockRecord
                     {
                         Issuer = issuer,
                         ExpireTime = DateTimeOffset.Now.Add(expiration)
@@ -93,7 +91,7 @@ namespace Juice.Locks.ShareFile
                     await file.WriteAsync(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(lockInfo)));
                     await file.FlushAsync();
                 }
-                return new Lock(this, key, issuer ?? "", lockInfo.ExpireTime);
+                return new JLock(this, key, issuer, lockInfo.ExpireTime);
             }
             catch (Exception ex)
             {
@@ -121,7 +119,7 @@ namespace Juice.Locks.ShareFile
                     {
                         DelayGenerator = async (arg) => { await Task.Yield(); return TimeSpan.FromMilliseconds(Math.Pow(2, arg.AttemptNumber) * 17); },
                         MaxRetryAttempts = 5,
-                        OnRetry = async (arg) => { await Task.Yield(); _logger.LogWarning($"Release lock {@lock.Key} by {@lock.Value} fail... Attempt #{arg.AttemptNumber}"); }
+                        OnRetry = async (arg) => { await Task.Yield(); _logger.LogWarning($"Release lock {@lock.Key} by {@lock.Issuer} fail... Attempt #{arg.AttemptNumber}"); }
                     }) // Add retry using the default options
                     .AddTimeout(TimeSpan.FromSeconds(3)) // Add 3 seconds timeout
                     .Build(); // Builds the resilience pipeline
@@ -135,15 +133,15 @@ namespace Juice.Locks.ShareFile
                         {
                             return;
                         }
-                        using (var file = File.Open(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                        using (var file = File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.None))
                         {
                             var content = await ReadAllTextAsync(file);
-                            var lockInfo = JsonConvert.DeserializeObject<LockInfo>(content);
+                            var lockInfo = JsonConvert.DeserializeObject<LockRecord>(content);
                             if (lockInfo == null)
                             {
                                 return;
                             }
-                            if (lockInfo.Issuer != @lock.Value)
+                            if (lockInfo.Issuer != @lock.Issuer)
                             {
                                 throw new InvalidOperationException($"Lock file {filePath} is locked by another process.");
                             }
@@ -163,7 +161,7 @@ namespace Juice.Locks.ShareFile
             }
             catch (Exception ex)
             {
-                _logger.LogError($"Release lock {@lock.Key} by {@lock.Value} fail...{ex.Message}");
+                _logger.LogError($"Release lock {@lock.Key} by {@lock.Issuer} fail...{ex.Message}");
             }
             return false;
         }
@@ -193,6 +191,30 @@ namespace Juice.Locks.ShareFile
                 _logger.LogError($"Release lock {key} fail...{ex.Message}");
             }
             return Task.FromResult(false);
+        }
+
+        public async Task<ILockInfo?> GetLockInfoAsync(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                throw new ArgumentNullException(nameof(key));
+            }
+            var filePath = GetFilePath(key);
+            if (!File.Exists(filePath))
+            {
+                return default;
+            }
+            try
+            {
+                using var file = File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var content = await ReadAllTextAsync(file);
+                return JsonConvert.DeserializeObject<LockInfo>(content);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Get lock info {key} fail...{ex.Message}");
+                return default;
+            }
         }
     }
 }

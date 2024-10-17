@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Juice.Locks.Internal;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
@@ -28,28 +29,6 @@ namespace Juice.Locks.Redis
             configuration = options.Value;
         }
 
-        public ILock? AcquireLock(string key, string? issuer, TimeSpan expiration)
-        {
-            try
-            {
-                if (key == null)
-                {
-                    throw new ArgumentNullException(nameof(key));
-                }
-
-                var flag = Connection.GetDatabase().StringSet(key, issuer ?? "", expiration, When.NotExists);
-                if (flag || Connection.GetDatabase().StringGet(key).ToString() == issuer)
-                {
-                    return new Lock(this, key, issuer ?? "", DateTimeOffset.Now.Add(expiration));
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Acquire lock fail...{ex.Message}");
-            }
-            return default;
-        }
-
         public async Task<ILock?> AcquireLockAsync(string key, string? issuer, TimeSpan expiration)
         {
             try
@@ -67,7 +46,7 @@ namespace Juice.Locks.Redis
                         // renew lock expiration
                         await Connection.GetDatabase().KeyExpireAsync(key, expiration);
                     }
-                    return new Lock(this, key, issuer ?? "", DateTimeOffset.Now.Add(expiration));
+                    return new JLock(this, key, issuer, DateTimeOffset.Now.Add(expiration));
                 }
             }
             catch (Exception ex)
@@ -92,12 +71,12 @@ namespace Juice.Locks.Redis
             {
                 var res = Connection.GetDatabase().ScriptEvaluate(lua_script,
                                                            new RedisKey[] { @lock.Key },
-                                                           new RedisValue[] { @lock.Value });
+                                                           new RedisValue[] { @lock.Issuer ?? "" });
                 var ok = (bool)res;
                 if (ok)
                 {
                     @lock.Dispose();
-                    _logger.LogInformation($"ReleaseLock {@lock.Key} {@lock.Value}");
+                    _logger.LogInformation($"ReleaseLock {@lock.Key} {@lock.Issuer}");
                     return true;
                 }
                 return false;
@@ -124,12 +103,12 @@ namespace Juice.Locks.Redis
             {
                 var res = await Connection.GetDatabase().ScriptEvaluateAsync(lua_script,
                                                            new RedisKey[] { @lock.Key },
-                                                           new RedisValue[] { @lock.Value });
+                                                           new RedisValue[] { @lock.Issuer ?? "" });
                 var ok = (bool)res;
                 if (ok)
                 {
                     @lock.Dispose();
-                    _logger.LogInformation($"ReleaseLock {@lock.Key} {@lock.Value}");
+                    _logger.LogInformation($"ReleaseLock {@lock.Key} {@lock.Issuer}");
                     return true;
                 }
                 return false;
@@ -168,6 +147,37 @@ namespace Juice.Locks.Redis
             {
                 _logger.LogError($"ReleaseLock lock fail...{ex.Message}");
                 return false;
+            }
+        }
+
+        public async Task<ILockInfo?> GetLockInfoAsync(string key)
+        {
+            var lua_script = @"
+                local lock = redis.call('GET', KEYS[1])
+                if lock then
+                    return lock
+                else
+                    return nil
+                end
+                ";
+            try
+            {
+                var res = await Connection.GetDatabase().ScriptEvaluateAsync(lua_script,
+                                                            new RedisKey[] { key });
+                var issuer = res.ToString();
+                if (issuer == null)
+                {
+                    return null;
+                }
+                issuer = issuer == "" ? null : issuer;
+
+                var expireTime = await Connection.GetDatabase().KeyTimeToLiveAsync(key);
+                return new JLock(this, key, issuer, DateTimeOffset.Now.Add(expireTime ?? TimeSpan.Zero));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"GetLockInfo fail...{ex.Message}");
+                return default;
             }
         }
     }

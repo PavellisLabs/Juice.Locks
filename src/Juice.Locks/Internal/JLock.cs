@@ -1,25 +1,23 @@
 ﻿using System.Diagnostics;
 
-namespace Juice.Locks
+namespace Juice.Locks.Internal
 {
-    public class Lock : ILock
+    public class JLock : ILock
     {
         protected static int globalCounter = 0;
         private IDistributedLock _locker;
-        public Lock(IDistributedLock locker, string key, string value, DateTimeOffset expiresOn)
+        public JLock(IDistributedLock locker, string key, string? issuer, DateTimeOffset expireTime)
         {
             _locker = locker;
             Key = key;
-            Value = value;
-            ExpiresOn = expiresOn;
+            Issuer = issuer;
+            ExpireTime = expireTime;
             Interlocked.Increment(ref globalCounter);
         }
         public string Key { get; init; }
-        public string Value { get; init; }
+        public string? Issuer { get; init; }
 
-        public DateTimeOffset ExpiresOn { get; init; }
-
-        public bool IsExpired => ExpiresOn <= DateTimeOffset.UtcNow;
+        public DateTimeOffset ExpireTime { get; init; }
 
         public bool IsReleased { get; private set; }
 
@@ -63,7 +61,7 @@ namespace Juice.Locks
                     var handler = Released;
                     if (handler != null && IsReleased)
                     {
-                        handler(this, new LockEventArgs { Key = Key, Issuer = Value });
+                        handler(this, new LockEventArgs { Key = Key, Issuer = Issuer });
                     }
                     Released = null;
                 }

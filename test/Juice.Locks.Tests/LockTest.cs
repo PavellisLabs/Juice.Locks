@@ -218,14 +218,33 @@ namespace Juice.Locks.Tests
             @lock2.Should().BeNull();
             var released = await locker.ReleaseLockAsync(lockObj.Id.ToString());
             released.Should().BeTrue();
-            @lock2 = await locker.AcquireLockAsync(lockObj.Id.ToString(), "B", TimeSpan.FromSeconds(5));
-            @lock2.Should().NotBeNull();
-            @lock2!.Dispose();
+            using (var @lock3 = await locker.AcquireLockAsync(lockObj.Id.ToString(), "C", TimeSpan.FromSeconds(5)))
+            {
+                @lock3.Should().NotBeNull();
+                using var @lock31 = await locker.AcquireLockAsync(lockObj.Id.ToString(), "C", TimeSpan.FromSeconds(5));
+                @lock31.Should().NotBeNull();
+
+                using var @lock32 = await locker.AcquireLockAsync(lockObj.Id.ToString(), TimeSpan.FromSeconds(5));
+                @lock32.Should().BeNull();
+
+                var lockInfo = await locker.GetLockInfoAsync(lockObj.Id.ToString());
+                lockInfo.Should().NotBeNull();
+                lockInfo!.Issuer.Should().Be("C");
+            }
+
+            using var @lock4 = await locker.AcquireLockAsync(lockObj.Id.ToString(), null, TimeSpan.FromSeconds(5));
+            @lock4.Should().NotBeNull();
+
+            using var @lock5 = await locker.AcquireLockAsync(lockObj.Id.ToString(), "", TimeSpan.FromSeconds(5));
+            @lock5.Should().BeNull();
+
+            using var @lock6 = await locker.AcquireLockAsync(lockObj.Id.ToString(), TimeSpan.FromSeconds(5));
+            @lock6.Should().BeNull();
         }
 
         private void TryEatWithVoucher(string person, string food, Voucher voucher, IDistributedLock locker, ref int lockCount)
         {
-            var @lock = locker.AcquireLock(voucher, TimeSpan.FromMinutes(1), obj => obj.Id, person);
+            var @lock = locker.AcquireLockAsync(voucher, TimeSpan.FromMinutes(1), obj => obj.Id, person).GetAwaiter().GetResult();
 
             if (@lock == null)
             {
