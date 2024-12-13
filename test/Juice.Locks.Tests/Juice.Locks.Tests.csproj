@@ -29,6 +29,7 @@
         <PackageReference Include="FluentAssertions" Version="6.8.0" />
         <PackageReference Include="Juice" Version="$(JuiceVersion)" />
         <PackageReference Include="Juice.XUnit" Version="$(JuiceVersion)" />
+        <PackageReference Include="Microsoft.Extensions.Options" Version="$(MicrosoftExtensionsVersion)"/>
     </ItemGroup>
 
     <ItemGroup>

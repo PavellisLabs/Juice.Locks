@@ -11,12 +11,12 @@ namespace Juice.Locks.ShareFile
     internal class FileLocker : IDistributedLock
     {
         private readonly ILogger _logger;
-        private readonly IOptionsSnapshot<FileLockerOptions> _options;
+        private string _path;
 
-        public FileLocker(ILogger<FileLocker> logger, IOptionsSnapshot<FileLockerOptions> options)
+        public FileLocker(ILogger<FileLocker> logger, IOptions<FileLockerOptions> options)
         {
             _logger = logger;
-            _options = options;
+            _path = options.Value.Path ?? throw new ArgumentNullException(nameof(options.Value.Path));
         }
 
         private async Task<string> ReadAllTextAsync(FileStream file)
@@ -32,20 +32,11 @@ namespace Juice.Locks.ShareFile
         }
         private string GetFilePath(string key)
         {
-            if (string.IsNullOrEmpty(_options.Value.Path))
-            {
-                throw new ArgumentNullException(nameof(_options.Value.Path));
-            }
-            return Path.Combine(_options.Value.Path, $"{key}.lock");
+            return Path.Combine(_path, $"{key}.lock");
         }
 
         public async Task<ILock?> AcquireLockAsync(string key, string? issuer, TimeSpan expiration)
         {
-            if (string.IsNullOrEmpty(_options.Value.Path))
-            {
-                throw new ArgumentNullException(nameof(_options.Value.Path));
-            }
-
             if (string.IsNullOrEmpty(key))
             {
                 throw new ArgumentNullException(nameof(key));
@@ -105,11 +96,6 @@ namespace Juice.Locks.ShareFile
 
         public async Task<bool> ReleaseLockAsync(ILock @lock)
         {
-            if (string.IsNullOrEmpty(_options.Value.Path))
-            {
-                throw new ArgumentNullException(nameof(_options.Value.Path));
-            }
-
             try
             {
                 var filePath = GetFilePath(@lock.Key);
@@ -168,10 +154,6 @@ namespace Juice.Locks.ShareFile
 
         public Task<bool> ReleaseLockAsync(string key)
         {
-            if (string.IsNullOrEmpty(_options.Value.Path))
-            {
-                throw new ArgumentNullException(nameof(_options.Value.Path));
-            }
             if (string.IsNullOrEmpty(key))
             {
                 throw new ArgumentNullException(nameof(key));

@@ -73,7 +73,8 @@ namespace Juice.Locks.Tests
 
             });
 
-            var locker = resolver.ServiceProvider.GetRequiredService<IDistributedLock>();
+            using var scope = resolver.ServiceProvider.CreateScope();
+            var locker = scope.ServiceProvider.GetRequiredService<IDistributedLock>();
 
             var lockCounts = new int[4];
             var lockTypes = new string[] { "food", "orange", "apple", "chiken" };
