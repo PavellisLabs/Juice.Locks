@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <PackageReference Include="StackExchange.Redis" Version="$(RedisVersion)" />
+    <PackageReference Include="Juice.Extensions.Redis" Version="$(JuiceVersion)" />
   </ItemGroup>
 
 </Project>
