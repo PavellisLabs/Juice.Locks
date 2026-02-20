@@ -1,32 +1,19 @@
-﻿using Juice.Locks.Internal;
+﻿using Juice.Extensions.Redis;
+using Juice.Locks.Internal;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
 namespace Juice.Locks.Redis
 {
     internal class RedLock : IDistributedLock
     {
-        private static RedisOptions configuration;
-        /// <summary>  
-        /// The lazy connection.  
-        /// </summary>  
-        private Lazy<ConnectionMultiplexer> lazyConnection = new Lazy<ConnectionMultiplexer>(() =>
-        {
-            return ConnectionMultiplexer.Connect(configuration.ConnectionString);
-        });
-
-        /// <summary>  
-        /// Gets the connection.  
-        /// </summary>  
-        /// <value>The connection.</value>  
-        public ConnectionMultiplexer Connection => lazyConnection.Value;
-
+        private readonly IRedisConnectionProvider _connectionProvider;
         private readonly ILogger _logger;
-        public RedLock(ILogger<RedLock> logger, IOptions<RedisOptions> options)
+
+        public RedLock(IRedisConnectionProvider connectionProvider, ILogger<RedLock> logger)
         {
+            _connectionProvider = connectionProvider;
             _logger = logger;
-            configuration = options.Value;
         }
 
         public async Task<ILock?> AcquireLockAsync(string key, string? issuer, TimeSpan expiration)
@@ -38,20 +25,27 @@ namespace Juice.Locks.Redis
                     throw new ArgumentNullException(nameof(key));
                 }
 
-                var flag = await Connection.GetDatabase().StringSetAsync(key, issuer ?? "", expiration, When.NotExists);
-                if (flag || (issuer != "" && (await Connection.GetDatabase().StringGetAsync(key)).ToString() == issuer))
+                var connection = await _connectionProvider.GetConnectionAsync();
+                var db = connection.GetDatabase();
+                
+                var flag = await db.StringSetAsync(key, issuer ?? "", expiration, When.NotExists);
+                if (flag || (issuer != "" && (await db.StringGetAsync(key)).ToString() == issuer))
                 {
                     if (!flag)
                     {
                         // renew lock expiration
-                        await Connection.GetDatabase().KeyExpireAsync(key, expiration);
+                        await db.KeyExpireAsync(key, expiration);
                     }
                     return new JLock(this, key, issuer, DateTimeOffset.Now.Add(expiration));
                 }
             }
+            catch (RedisConnectionException ex)
+            {
+                _logger.LogError(ex, "Failed to acquire lock for key '{Key}': Redis connection error", key);
+            }
             catch (Exception ex)
             {
-                _logger.LogError($"Acquire lock fail...{ex.Message}");
+                _logger.LogError(ex, "Failed to acquire lock for key '{Key}'", key);
             }
             return default;
         }
@@ -69,21 +63,29 @@ namespace Juice.Locks.Redis
 
             try
             {
-                var res = Connection.GetDatabase().ScriptEvaluate(lua_script,
-                                                           new RedisKey[] { @lock.Key },
-                                                           new RedisValue[] { @lock.Issuer ?? "" });
+                var connection = _connectionProvider.GetConnectionAsync().GetAwaiter().GetResult();
+                var db = connection.GetDatabase();
+                
+                var res = db.ScriptEvaluate(lua_script,
+                                           new RedisKey[] { @lock.Key },
+                                           new RedisValue[] { @lock.Issuer ?? "" });
                 var ok = (bool)res;
                 if (ok)
                 {
                     @lock.Dispose();
-                    _logger.LogInformation($"ReleaseLock {@lock.Key} {@lock.Issuer}");
+                    _logger.LogInformation("Released lock for key '{Key}' with issuer '{Issuer}'", @lock.Key, @lock.Issuer);
                     return true;
                 }
                 return false;
             }
+            catch (RedisConnectionException ex)
+            {
+                _logger.LogError(ex, "Failed to release lock for key '{Key}': Redis connection error", @lock.Key);
+                return false;
+            }
             catch (Exception ex)
             {
-                _logger.LogError($"ReleaseLock lock fail...{ex.Message}");
+                _logger.LogError(ex, "Failed to release lock for key '{Key}'", @lock.Key);
                 return false;
             }
         }
@@ -101,21 +103,29 @@ namespace Juice.Locks.Redis
 
             try
             {
-                var res = await Connection.GetDatabase().ScriptEvaluateAsync(lua_script,
+                var connection = await _connectionProvider.GetConnectionAsync();
+                var db = connection.GetDatabase();
+                
+                var res = await db.ScriptEvaluateAsync(lua_script,
                                                            new RedisKey[] { @lock.Key },
                                                            new RedisValue[] { @lock.Issuer ?? "" });
                 var ok = (bool)res;
                 if (ok)
                 {
                     @lock.Dispose();
-                    _logger.LogInformation($"ReleaseLock {@lock.Key} {@lock.Issuer}");
+                    _logger.LogInformation("Released lock for key '{Key}' with issuer '{Issuer}'", @lock.Key, @lock.Issuer);
                     return true;
                 }
                 return false;
             }
+            catch (RedisConnectionException ex)
+            {
+                _logger.LogError(ex, "Failed to release lock for key '{Key}': Redis connection error", @lock.Key);
+                return false;
+            }
             catch (Exception ex)
             {
-                _logger.LogError($"ReleaseLock lock fail...{ex.Message}");
+                _logger.LogError(ex, "Failed to release lock for key '{Key}'", @lock.Key);
                 return false;
             }
         }
@@ -133,19 +143,27 @@ namespace Juice.Locks.Redis
 
             try
             {
-                var res = await Connection.GetDatabase().ScriptEvaluateAsync(lua_script,
+                var connection = await _connectionProvider.GetConnectionAsync();
+                var db = connection.GetDatabase();
+                
+                var res = await db.ScriptEvaluateAsync(lua_script,
                                                             new RedisKey[] { key });
                 var ok = (bool)res;
                 if (ok)
                 {
-                    _logger.LogInformation($"ReleaseLock {key}");
+                    _logger.LogInformation("Released lock for key '{Key}'", key);
                     return true;
                 }
                 return false;
             }
+            catch (RedisConnectionException ex)
+            {
+                _logger.LogError(ex, "Failed to release lock for key '{Key}': Redis connection error", key);
+                return false;
+            }
             catch (Exception ex)
             {
-                _logger.LogError($"ReleaseLock lock fail...{ex.Message}");
+                _logger.LogError(ex, "Failed to release lock for key '{Key}'", key);
                 return false;
             }
         }
@@ -162,7 +180,10 @@ namespace Juice.Locks.Redis
                 ";
             try
             {
-                var res = await Connection.GetDatabase().ScriptEvaluateAsync(lua_script,
+                var connection = await _connectionProvider.GetConnectionAsync();
+                var db = connection.GetDatabase();
+                
+                var res = await db.ScriptEvaluateAsync(lua_script,
                                                             new RedisKey[] { key });
                 var issuer = res.ToString();
                 if (issuer == null)
@@ -171,12 +192,17 @@ namespace Juice.Locks.Redis
                 }
                 issuer = issuer == "" ? null : issuer;
 
-                var expireTime = await Connection.GetDatabase().KeyTimeToLiveAsync(key);
+                var expireTime = await db.KeyTimeToLiveAsync(key);
                 return new JLock(this, key, issuer, DateTimeOffset.Now.Add(expireTime ?? TimeSpan.Zero));
+            }
+            catch (RedisConnectionException ex)
+            {
+                _logger.LogError(ex, "Failed to get lock info for key '{Key}': Redis connection error", key);
+                return default;
             }
             catch (Exception ex)
             {
-                _logger.LogError($"GetLockInfo fail...{ex.Message}");
+                _logger.LogError(ex, "Failed to get lock info for key '{Key}'", key);
                 return default;
             }
         }
