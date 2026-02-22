@@ -9,6 +9,9 @@
 *.userosscache
 *.sln.docstates
 
+# AI tools
+.claude/
+
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
 
